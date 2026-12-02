@@ -15,7 +15,7 @@ func TestRepositoryLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if report.Baseline != Baseline || report.ManifestRevision != 17 || report.Families != 12 || report.Operations != 91 {
+	if report.Baseline != Baseline || report.ManifestRevision != 28 || report.Families != 12 || report.Operations != 93 {
 		t.Fatalf("wrong baseline report: %+v", report)
 	}
 }
@@ -110,7 +110,7 @@ func TestCheckRejectsDrift(t *testing.T) {
 		{"lock revision", func(t *testing.T, f *fixture) {
 			f.lock.ManifestRevision++
 			f.saveLock(t)
-		}, "frozen baseline requires 17"},
+		}, "frozen baseline requires 28"},
 		{"missing manifest", func(t *testing.T, f *fixture) {
 			f.lock.Files = f.lock.Files[1:]
 			f.saveLock(t)
@@ -118,7 +118,7 @@ func TestCheckRejectsDrift(t *testing.T) {
 		{"operation count", func(t *testing.T, f *fixture) {
 			f.manifest.Operations = f.manifest.Operations[:80]
 			f.saveManifest(t)
-		}, "require 12 / 91"},
+		}, "require 12 / 93"},
 		{"invalid source SHA", func(t *testing.T, f *fixture) {
 			f.lock.SourceCommit = "HEAD"
 			f.saveLock(t)
@@ -301,9 +301,9 @@ func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := &fixture{dir: t.TempDir()}
 	f.lock = Lock{Format: Format, Baseline: Baseline, SourceRepo: "cpple/tansr", SourceBranch: "main",
-		SourceCommit: strings.Repeat("0", 40), ManifestRevision: 17, FamilyCount: 12, OperationCount: 91, Policy: "immutable test baseline"}
+		SourceCommit: strings.Repeat("0", 40), ManifestRevision: 28, FamilyCount: 12, OperationCount: 93, Policy: "immutable test baseline"}
 	f.lock.Files = []File{{Path: "api-manifest.json", Source: manifestSource, Role: "contract"}}
-	f.manifest = manifest{Format: "tansr-api-manifest-v1", Contract: "unified-v1", Revision: 17}
+	f.manifest = manifest{Format: "tansr-api-manifest-v1", Contract: "unified-v1", Revision: 28}
 	var familyHashes []string
 	for _, id := range requiredFamilies {
 		source, golden := "source/"+id+".json", "golden/"+id+".json"
@@ -323,7 +323,7 @@ func newFixture(t *testing.T) *fixture {
 	sort.Strings(familyHashes)
 	f.manifest.SchemaHash = digest([]byte(strings.Join(familyHashes, "")))
 	f.lock.SchemaHash = f.manifest.SchemaHash
-	for range 91 {
+	for range 93 {
 		f.manifest.Operations = append(f.manifest.Operations, json.RawMessage(`{"name":"fixture"}`))
 	}
 	data := []byte("reference implementation, not protocol authority")

@@ -199,5 +199,33 @@
     },
     "utf8": "id: cursor-1\nevent: archive.records-available\ndata: {\"bindingId\":\"b-1\",\"cursor\":\"cursor-1\",\"eventId\":\"event-1\",\"eventType\":\"archive.records-available\",\"generations\":{\"deletionGeneration\":\"0\",\"historyEpoch\":\"h-1\",\"projectionRevision\":\"1\"},\"payload\":{\"publishedThroughSequence\":\"1\"},\"protocol\":\"sdk2-ext-v1\",\"revision\":\"1\"}\n\n"
   },
+  "errorResponses": {
+    "valid": [
+      {
+        "id": "capacity-exceeded-503-local-overload",
+        "value": {
+          "protocol": "sdk2-ext-v1",
+          "requestId": "req-1",
+          "code": "capacity_exceeded",
+          "status": 503,
+          "message": "capacity_exceeded",
+          "retryAction": "same-request"
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "id": "capacity-exceeded-500",
+        "value": {
+          "protocol": "sdk2-ext-v1",
+          "requestId": "req-1",
+          "code": "capacity_exceeded",
+          "status": 500,
+          "message": "capacity_exceeded",
+          "retryAction": "same-request"
+        }
+      }
+    ]
+  },
   "schemaSha256": "4c13275462d9f71fca7af32b46d8e70e05ac1fb1efc23d98484caf9236f6acc9"
 }

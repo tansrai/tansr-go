@@ -183,6 +183,7 @@ var (
 	traceIDSchemaPattern   = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 	idempotencyKeyPattern  = regexp.MustCompile(`^[\x21-\x7e]{1,128}$`)
 	domainCodePattern      = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+	errorScopePattern      = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$`)
 	operationNamePattern   = regexp.MustCompile(`^[a-z]+(\.[a-z][a-z0-9_]*)+$`)
 	apiPathPattern         = regexp.MustCompile(`^/api(/(:[A-Za-z]+|[A-Za-z0-9._~-]+))+$`)
 	apiEntryPattern        = regexp.MustCompile(`^/api(/(:[A-Za-z]+|[A-Za-z0-9._~-]+|\*\*))*$`)
@@ -1252,7 +1253,12 @@ func (c *checker) unifiedError(v any, path string) *ValidationError {
 			}
 		}
 		if reason, ok := detail["reason"]; ok {
-			if _, err := c.enum(reason, child(dpath, "reason"), reasonEnum); err != nil {
+			if _, err := c.str(reason, child(dpath, "reason"), domainCodePattern, 1, 64); err != nil {
+				return err
+			}
+		}
+		if scope, ok := detail["scope"]; ok {
+			if _, err := c.str(scope, child(dpath, "scope"), errorScopePattern, 1, 64); err != nil {
 				return err
 			}
 		}

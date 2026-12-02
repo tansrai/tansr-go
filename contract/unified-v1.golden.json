@@ -1,6 +1,6 @@
 {
   "description": "unified-v1 结构金样(UAPI-01 阶段三):Manifest / Capabilities / CapabilityClosure / FacadeError / UnifiedError / EventEnvelope / RequestHeaders / ResponseHeaders 的正向与负向向量;只断言结构与标量保真,不代表鉴权或跨请求语义。依据 RFC-UAPI-1 v1.0-rc 会签稿与方案 §0 D7(统一码 19、tansr-event-envelope 协商头、票据段 ticketId)、§0 D18(事件包络 wire 定形 7 键 { contract, eventId, domain, type, cursorSet, terminalStatus, raw };EventEnvelope 正例与服务端 event-envelope.ts 真实产物同形)。CapabilityClosure 正例 = closure.ts computeClosure 真实产物(测试重算比对);Manifest 正例按路径引用仓内 api-manifest.json(valueFile)。负向向量两形:内联 value,或 base(某正例 name)+ patch(RFC 6902 子集 add / replace / remove,按序施于 base 深拷贝)——后者让\"错在哪一位\"一目了然并控制体积。",
-  "schemaSha256": "fa72c7f383489f8261aae52abce71818e5a6e1989a43339f25e6f7fba971fdf6",
+  "schemaSha256": "600938704d1531ac5b95a7f192d9726250f63e264b293d3c679cbc3e04420ce0",
   "closureSources": {
     "full": {
       "installed": {
@@ -667,7 +667,7 @@
       "expect": "valid",
       "value": {
         "contract": "unified-v1",
-        "closureId": "fadf1999cd6cda3e58efa77ff631ee7b574398c19bcec31bf1031aaad6e64ebb",
+        "closureId": "38b13d7da4d92202c3966b63d62540f23ee06f4a369585218e45c5d95acd1333",
         "authorizationRevision": "7",
         "domains": {
           "session": {
@@ -732,6 +732,8 @@
           "session.persistence.read": "enabled",
           "session.input.query": "enabled",
           "session.input.list": "enabled",
+          "session.pending_replay.replay": "enabled",
+          "session.pending_replay.discard": "enabled",
           "approval.credential.submit": "enabled",
           "execution.initialize": "enabled",
           "execution.capabilities": "enabled",
@@ -801,7 +803,7 @@
       "expect": "valid",
       "value": {
         "contract": "unified-v1",
-        "closureId": "b87185045f1193f721792675f4278d73734a3b89316ab9d1888bab875103bb4e",
+        "closureId": "43c212015d48a31764e718e7efcc937b16ab860955841fa4160d0f90199b8fdb",
         "authorizationRevision": null,
         "domains": {
           "session": {
@@ -866,6 +868,8 @@
           "session.persistence.read": "unavailable",
           "session.input.query": "unavailable",
           "session.input.list": "unavailable",
+          "session.pending_replay.replay": "disabled",
+          "session.pending_replay.discard": "disabled",
           "approval.credential.submit": "enabled",
           "execution.initialize": "unavailable",
           "execution.capabilities": "unavailable",
@@ -2929,6 +2933,245 @@
       "note": "domainStatus 须为整数"
     },
     {
+      "name": "unified-error-v2-overloaded-sql",
+      "definition": "UnifiedError",
+      "expect": "valid",
+      "value": {
+        "contract": "unified-v1",
+        "traceId": "5f2b0e3c9a7d4b1e8c6f0a2d3e4b5c6d",
+        "requestId": null,
+        "code": "capacity_exceeded",
+        "status": 503,
+        "retryAction": "same-request",
+        "message": "The server is overloaded, retry later",
+        "detail": {
+          "domainCode": "overloaded",
+          "domainStatus": 503,
+          "domainRetryAction": null,
+          "scope": "sql",
+          "reason": "pool_saturated"
+        }
+      },
+      "note": "RFC-CONC-1 §2.2 / §2.5:/v2 503 overloaded 经门面的 full 产物(error-envelope.ts 复制域 scope 与 reason)"
+    },
+    {
+      "name": "unified-error-v2-overloaded-compat",
+      "definition": "UnifiedError",
+      "expect": "valid",
+      "value": {
+        "contract": "unified-v1",
+        "traceId": "5f2b0e3c9a7d4b1e8c6f0a2d3e4b5c6d",
+        "requestId": null,
+        "code": "capacity_exceeded",
+        "status": 503,
+        "retryAction": "same-request",
+        "message": "The server is overloaded, retry later",
+        "detail": {
+          "domainCode": "overloaded",
+          "domainStatus": 503,
+          "domainRetryAction": null,
+          "scope": "sql"
+        }
+      },
+      "note": "RFC-CONC-1 §3.4 compat 产物:域细因不复制、scope 照常;同时通过冻结基线 83c64b2c 的 UnifiedError(§6.1 S7)"
+    },
+    {
+      "name": "unified-error-v2-visibility-unknown",
+      "definition": "UnifiedError",
+      "expect": "valid",
+      "value": {
+        "contract": "unified-v1",
+        "traceId": "5f2b0e3c9a7d4b1e8c6f0a2d3e4b5c6d",
+        "requestId": null,
+        "code": "capacity_exceeded",
+        "status": 503,
+        "retryAction": "same-request",
+        "message": "The server is overloaded, retry later",
+        "detail": {
+          "domainCode": "overloaded",
+          "domainStatus": 503,
+          "domainRetryAction": null,
+          "scope": "visibility",
+          "reason": "unknown"
+        }
+      },
+      "note": "RFC-CONC-1 §2.2 ③⑥⑦⑧:可见性无法判定回 503,不再 404 或残缺列表"
+    },
+    {
+      "name": "unified-error-v2-budget-exhausted-quota",
+      "definition": "UnifiedError",
+      "expect": "valid",
+      "value": {
+        "contract": "unified-v1",
+        "traceId": "5f2b0e3c9a7d4b1e8c6f0a2d3e4b5c6d",
+        "requestId": null,
+        "code": "capacity_exceeded",
+        "status": 429,
+        "retryAction": "same-request",
+        "message": "Too many active sessions for this user",
+        "detail": {
+          "domainCode": "session_limit_exceeded",
+          "domainStatus": 429,
+          "domainRetryAction": null,
+          "scope": "archive",
+          "reason": "budget_exhausted"
+        }
+      },
+      "note": "RFC-CONC-1 §2.3:终端用户层预算额度耗尽 429 session_limit_exceeded(A1 主体上限)"
+    },
+    {
+      "name": "unified-error-sdk2-capacity-503",
+      "definition": "UnifiedError",
+      "expect": "valid",
+      "value": {
+        "contract": "unified-v1",
+        "traceId": "5f2b0e3c9a7d4b1e8c6f0a2d3e4b5c6d",
+        "requestId": "req-9a1",
+        "code": "capacity_exceeded",
+        "status": 503,
+        "retryAction": "same-request",
+        "message": "capacity_exceeded",
+        "detail": {
+          "domainCode": "capacity_exceeded",
+          "domainStatus": 503,
+          "domainRetryAction": "same-request"
+        }
+      },
+      "note": "RFC-CONC-1 §2.4:sdk2-ext 本机过载 503(overloadWire=full);统一层保留域状态"
+    },
+    {
+      "name": "unified-error-reason-unregistered",
+      "definition": "UnifiedError",
+      "expect": "valid",
+      "value": {
+        "contract": "unified-v1",
+        "traceId": "5f2b0e3c9a7d4b1e8c6f0a2d3e4b5c6d",
+        "requestId": null,
+        "code": "capacity_exceeded",
+        "status": 503,
+        "retryAction": "same-request",
+        "message": "The server is overloaded, retry later",
+        "detail": {
+          "domainCode": "overloaded",
+          "domainStatus": 503,
+          "domainRetryAction": null,
+          "scope": "session",
+          "reason": "future_capacity_reason"
+        }
+      },
+      "note": "RFC-CONC-1 §3.2 向前兼容锚点:形状合法而登记表外的 reason / scope 合法,接收方不得拒收"
+    },
+    {
+      "name": "unified-error-reason-malformed",
+      "definition": "UnifiedError",
+      "expect": "invalid",
+      "value": {
+        "contract": "unified-v1",
+        "traceId": "5f2b0e3c9a7d4b1e8c6f0a2d3e4b5c6d",
+        "requestId": null,
+        "code": "capacity_exceeded",
+        "status": 503,
+        "retryAction": "same-request",
+        "message": "The server is overloaded, retry later",
+        "detail": {
+          "domainCode": "overloaded",
+          "domainStatus": 503,
+          "domainRetryAction": null,
+          "scope": "sql",
+          "reason": "Pool_Saturated"
+        }
+      },
+      "note": "reason 须匹配 ^[a-z][a-z0-9_]*$(大写)"
+    },
+    {
+      "name": "unified-error-reason-malformed-length",
+      "definition": "UnifiedError",
+      "expect": "invalid",
+      "value": {
+        "contract": "unified-v1",
+        "traceId": "5f2b0e3c9a7d4b1e8c6f0a2d3e4b5c6d",
+        "requestId": null,
+        "code": "capacity_exceeded",
+        "status": 503,
+        "retryAction": "same-request",
+        "message": "The server is overloaded, retry later",
+        "detail": {
+          "domainCode": "overloaded",
+          "domainStatus": 503,
+          "domainRetryAction": null,
+          "scope": "sql",
+          "reason": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "note": "reason ≤ 64 字符"
+    },
+    {
+      "name": "unified-error-reason-malformed-type",
+      "definition": "UnifiedError",
+      "expect": "invalid",
+      "value": {
+        "contract": "unified-v1",
+        "traceId": "5f2b0e3c9a7d4b1e8c6f0a2d3e4b5c6d",
+        "requestId": null,
+        "code": "capacity_exceeded",
+        "status": 503,
+        "retryAction": "same-request",
+        "message": "The server is overloaded, retry later",
+        "detail": {
+          "domainCode": "overloaded",
+          "domainStatus": 503,
+          "domainRetryAction": null,
+          "scope": "sql",
+          "reason": 42
+        }
+      },
+      "note": "reason 须为字符串"
+    },
+    {
+      "name": "unified-error-scope-malformed",
+      "definition": "UnifiedError",
+      "expect": "invalid",
+      "value": {
+        "contract": "unified-v1",
+        "traceId": "5f2b0e3c9a7d4b1e8c6f0a2d3e4b5c6d",
+        "requestId": null,
+        "code": "capacity_exceeded",
+        "status": 503,
+        "retryAction": "same-request",
+        "message": "The server is overloaded, retry later",
+        "detail": {
+          "domainCode": "overloaded",
+          "domainStatus": 503,
+          "domainRetryAction": null,
+          "scope": "sql.",
+          "reason": "pool_saturated"
+        }
+      },
+      "note": "scope 须匹配 ^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$(空段)"
+    },
+    {
+      "name": "unified-error-capacity-500",
+      "definition": "UnifiedError",
+      "expect": "invalid",
+      "value": {
+        "contract": "unified-v1",
+        "traceId": "5f2b0e3c9a7d4b1e8c6f0a2d3e4b5c6d",
+        "requestId": null,
+        "code": "capacity_exceeded",
+        "status": 500,
+        "retryAction": "same-request",
+        "message": "The server is overloaded, retry later",
+        "detail": {
+          "domainCode": "overloaded",
+          "domainStatus": 503,
+          "domainRetryAction": null,
+          "scope": "sql",
+          "reason": "pool_saturated"
+        }
+      },
+      "note": "capacity_exceeded 只配 429 / 503"
+    },
+    {
       "name": "event-envelope-seq-present",
       "definition": "EventEnvelope",
       "expect": "invalid",
@@ -3401,7 +3644,7 @@
       "expect": "valid",
       "value": {
         "contract": "unified-v1",
-        "closureId": "beafec8c1873ec74d8d31f900421144966a089265feb7004304ce34d5f567356",
+        "closureId": "6a460b340cf2aac0eb77fd8578774b1536f1c46d42b177017db279c849ea2dee",
         "authorizationRevision": "7",
         "domains": {
           "session": {
@@ -3466,6 +3709,8 @@
           "session.persistence.read": "enabled",
           "session.input.query": "enabled",
           "session.input.list": "enabled",
+          "session.pending_replay.replay": "enabled",
+          "session.pending_replay.discard": "enabled",
           "approval.credential.submit": "enabled",
           "execution.initialize": "enabled",
           "execution.capabilities": "enabled",

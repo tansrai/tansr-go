@@ -233,9 +233,10 @@ type ErrorDetail struct {
 	DomainRetryAction string
 	// Fallback is the cache family's fallback word (none | legacy-cold); it never enters the unified layer.
 	Fallback string
-	// Reason is the machine-readable cause: not_installed / outside_closure for fence and assembly,
-	// the Reason* constants for request-header rejections.
+	// Reason is the machine-readable open snake_case cause (known values in Reason* constants).
 	Reason string
+	// Scope is the optional dotted snake_case subsystem scope (CONC-01).
+	Scope string
 	// Header names the request header that triggered the rejection (idempotency-key, if-match,
 	// deadline, tansr-closure-id, …).
 	Header string
@@ -264,6 +265,7 @@ func detailFrom(raw map[string]any) ErrorDetail {
 	d.DomainRetryAction = detailString(raw, "domainRetryAction")
 	d.Fallback = detailString(raw, "fallback")
 	d.Reason = detailString(raw, "reason")
+	d.Scope = detailString(raw, "scope")
 	d.Header = detailString(raw, "header")
 	d.ClosureID = detailString(raw, "closureId")
 	d.Operation = detailString(raw, "operation")

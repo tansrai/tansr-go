@@ -427,7 +427,10 @@
                     "budget_exceeded",
                     "stop_hook_limit",
                     "internal_error",
-                    "client_gone"
+                    "client_gone",
+                    "overloaded",
+                    "authorization_revoked",
+                    "usage_limit_reached"
                   ]
                 }
               },

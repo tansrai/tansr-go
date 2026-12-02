@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "archive-sync-v1 additive contract",
-  "description": "独立 archive-sync-v1 HTTP 面（doc/rfc/SDK2-档案同步与保留扩展.md；实现 packages/server/src/sdk2/archive-sync.ts）。单入口 POST /v3/sdk2/archive-sync/:id（/api/archive/sync/:id），请求与响应共用信封 { format, identity, method, value | error }。运行时另核：请求体 ≤ 绑定 maxRequestBytes（≤ 94371840）+ 65536；响应体 ≤ 绑定 maxResponseBytes（≤ 1572864），信封整体 ≤ 1638400 bytes；JSON 为规范控制编码（键 ASCII 升序、无空白、整数 ≥ 0、字符串 UTF-8 可往返），解码后重编码须逐字节相等。HTTP 状态：200 成功；403 context_changed / identity_mismatch；429 capacity_exceeded；400 invalid_input；其余错误码 409。本族不在统一错误矩阵四族内，经 /api 门面时错误信封原样透传。",
+  "description": "独立 archive-sync-v1 HTTP 面（doc/rfc/SDK2-档案同步与保留扩展.md；实现 packages/server/src/sdk2/archive-sync.ts）。单入口 POST /v3/sdk2/archive-sync/:id（/api/archive/sync/:id），请求与响应共用信封 { format, identity, method, value | error }。运行时另核：请求体 ≤ 绑定 maxRequestBytes（≤ 94371840）+ 65536；响应体 ≤ 绑定 maxResponseBytes（≤ 1572864），信封整体 ≤ 1638400 bytes；JSON 为规范控制编码（键 ASCII 升序、无空白、整数 ≥ 0、字符串 UTF-8 可往返），解码后重编码须逐字节相等。HTTP 状态：200 成功；403 context_changed / identity_mismatch；429 capacity_exceeded 为主体或请求上限（宿主限流、单请求体超限），503 capacity_exceeded 为本机过载（在途或体预算满、进程过载；RFC-CONC-1 §2.4，部署开关 overloadWire=full 时生效，compat 维持 429），429 与 503 恒带 Retry-After（RFC-CONC-1 §2.6）；400 invalid_input；其余错误码 409。本族不在统一错误矩阵四族内，经 /api 门面时错误信封原样透传。",
   "oneOf": [
     {
       "$ref": "#/definitions/Request"

@@ -63,7 +63,21 @@ type Meta struct {
 	CreatedAt      string          `json:"createdAt"`
 	LastActivityAt string          `json:"lastActivityAt"`
 	Title          string          `json:"title,omitempty"`
+	PendingReplay  json.RawMessage `json:"pendingReplay,omitempty"`
 	Raw            json.RawMessage `json:"-"`
+}
+
+// ReplayPendingTurnResult is the 202 response from POST /api/sessions/:id/replay-pending-turn.
+type ReplayPendingTurnResult struct {
+	SessionID string `json:"sessionId"`
+	Accepted  bool   `json:"accepted"`
+	Turn      int64  `json:"turn"`
+}
+
+// PendingReplayDiscardResult is the 200 response from DELETE /api/sessions/:id/pending-replay.
+type PendingReplayDiscardResult struct {
+	SessionID string `json:"sessionId"`
+	Discarded bool   `json:"discarded"`
 }
 
 type List struct {

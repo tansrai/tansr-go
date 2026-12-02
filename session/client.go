@@ -230,6 +230,51 @@ func (s *Session) Interrupt(ctx context.Context, opts WriteOptions) (Accepted, e
 	return s.accepted(ctx, api.OpSessionInterrupt, nil, map[string]any{}, opts, true)
 }
 
+// ReplayPendingTurn replays a controlled pending turn (POST /api/sessions/:id/replay-pending-turn).
+func (s *Session) ReplayPendingTurn(ctx context.Context, acknowledgeSideEffects bool, opts WriteOptions) (ReplayPendingTurnResult, error) {
+	body := map[string]any{}
+	if acknowledgeSideEffects {
+		body["acknowledgeSideEffects"] = true
+	}
+	res, err := s.client.transport.Call(ctx, api.OpSessionPendingReplayReplay, api.CallOptions{
+		Params:         s.params(),
+		Body:           body,
+		IdempotencyKey: opts.IdempotencyKey,
+		Deadline:       opts.Deadline,
+	})
+	if err != nil {
+		return ReplayPendingTurnResult{}, err
+	}
+	var out ReplayPendingTurnResult
+	if err := decode(res, 202, &out); err != nil {
+		return ReplayPendingTurnResult{}, err
+	}
+	if !out.Accepted || out.SessionID != s.ID() || out.Turn < 1 {
+		return ReplayPendingTurnResult{}, invalidResponse("invalid replay-pending-turn receipt")
+	}
+	return out, nil
+}
+
+// DiscardPendingReplay discards the current pending-replay state (DELETE /api/sessions/:id/pending-replay).
+func (s *Session) DiscardPendingReplay(ctx context.Context, opts WriteOptions) (PendingReplayDiscardResult, error) {
+	res, err := s.client.transport.Call(ctx, api.OpSessionPendingReplayDiscard, api.CallOptions{
+		Params:         s.params(),
+		IdempotencyKey: opts.IdempotencyKey,
+		Deadline:       opts.Deadline,
+	})
+	if err != nil {
+		return PendingReplayDiscardResult{}, err
+	}
+	var out PendingReplayDiscardResult
+	if err := decode(res, 200, &out); err != nil {
+		return PendingReplayDiscardResult{}, err
+	}
+	if out.SessionID != s.ID() {
+		return PendingReplayDiscardResult{}, invalidResponse("invalid pending-replay discard receipt")
+	}
+	return out, nil
+}
+
 func (s *Session) Close(ctx context.Context, opts WriteOptions) (Accepted, error) {
 	// Close is also defined for dormant/ended sessions. It has no closure
 	// subresource precondition; asking for a live closure here would regress

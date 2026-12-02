@@ -219,6 +219,98 @@
       "pattern": "^[a-z][a-z0-9_]*$",
       "description": "原族错误码形(RFC §2.2:统一信封 detail.domainCode 保留原码)。"
     },
+    "ErrorReason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "机器可读细因,开放词(RFC-CONC-1 §2.5.1 / §4.3,2026-11-07 会签):只校验形状,登记表(KnownErrorReason)外的值合法,接收方不得据此拒收;形状非法仍判坏信封。重试决策不依据本值。"
+    },
+    "ErrorScope": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$",
+      "description": "细因所在子系统,开放词(RFC-CONC-1 §2.5.1 / §4.3):点分小写段,只校验形状,登记表(KnownErrorScope)外的值合法,接收方不得据此拒收。"
+    },
+    "KnownErrorReason": {
+      "type": "string",
+      "enum": [
+        "not_installed",
+        "outside_closure",
+        "idempotency_key_invalid",
+        "idempotency_key_not_applicable",
+        "idempotency_key_reused",
+        "idempotency_key_mismatch",
+        "receipt_not_retained",
+        "receipt_window_full",
+        "if_match_invalid",
+        "if_match_not_applicable",
+        "if_match_body_mismatch",
+        "if_match_stale",
+        "deadline_invalid",
+        "deadline_exceeded",
+        "header_body_limit",
+        "header_body_not_canonical",
+        "header_processing_failed",
+        "capacity_exceeded",
+        "storage_capacity_exceeded",
+        "material_required",
+        "not_allowed_on_resume",
+        "missing",
+        "not_absolute",
+        "pool_saturated",
+        "pool_wait_timeout",
+        "session_queue_full",
+        "lock_timeout",
+        "deadlock",
+        "sql_unavailable",
+        "workset_wait_timeout",
+        "publication_queue_full",
+        "unknown",
+        "resident_cap",
+        "work_queue_full",
+        "work_queue_timeout",
+        "tenant_share",
+        "event_loop_delay",
+        "memory_critical",
+        "body_budget",
+        "max_sse_connections",
+        "max_sse_connections_per_end_user",
+        "session_subscribers",
+        "mint_saturated",
+        "control_queue_full",
+        "queue_full",
+        "authorization_saturated",
+        "end_user_authorizations",
+        "budget_busy",
+        "budget_unavailable",
+        "budget_unconfirmed",
+        "budget_exhausted"
+      ],
+      "description": "reason 登记表(51 = 基线 17 值 + RFC-CONC-1 §2.5.2~§2.5.4 的 34 值;域值单一事实源 packages/server/src/v2/contract.ts V2_ERROR_DETAIL_REASON)。只用于登记与常量生成,不用于接收方校验(接收方按 ErrorReason 形状)。前 17 值为统一层保留值:not_installed / outside_closure 为围栏与装配,其余 15 项为 /api 请求侧三头接线;域细因不得与之重名。"
+    },
+    "KnownErrorScope": {
+      "type": "string",
+      "enum": [
+        "plan",
+        "archive",
+        "storage",
+        "context.materials",
+        "sql",
+        "visibility",
+        "session",
+        "resource",
+        "request",
+        "sse",
+        "platform",
+        "auth",
+        "execution",
+        "ownership",
+        "routing"
+      ],
+      "description": "scope 登记表(RFC-CONC-1 §2.5;单一事实源 contract.ts V2_ERROR_DETAIL_SCOPE)。只用于登记与常量生成,不用于接收方校验(接收方按 ErrorScope 形状)。ownership / routing 不带 reason。"
+    },
     "OperationState": {
       "type": "string",
       "enum": [
@@ -259,6 +351,8 @@
         "session.persistence.read",
         "session.input.query",
         "session.input.list",
+        "session.pending_replay.replay",
+        "session.pending_replay.discard",
         "approval.credential.submit",
         "execution.initialize",
         "execution.capabilities",
@@ -1542,6 +1636,12 @@
             "session.input.list": {
               "$ref": "#/definitions/OperationState"
             },
+            "session.pending_replay.replay": {
+              "$ref": "#/definitions/OperationState"
+            },
+            "session.pending_replay.discard": {
+              "$ref": "#/definitions/OperationState"
+            },
             "approval.credential.submit": {
               "$ref": "#/definitions/OperationState"
             },
@@ -1749,6 +1849,8 @@
             "session.persistence.read",
             "session.input.query",
             "session.input.list",
+            "session.pending_replay.replay",
+            "session.pending_replay.discard",
             "approval.credential.submit",
             "execution.initialize",
             "execution.capabilities",
@@ -2232,27 +2334,20 @@
           "description": "cache 族 fallback 只保留于此,不进统一层(RFC §2.2 / §5:统一合同禁止静默降级)。"
         },
         "reason": {
-          "type": "string",
-          "enum": [
-            "not_installed",
-            "outside_closure",
-            "idempotency_key_invalid",
-            "idempotency_key_not_applicable",
-            "idempotency_key_reused",
-            "idempotency_key_mismatch",
-            "receipt_not_retained",
-            "receipt_window_full",
-            "if_match_invalid",
-            "if_match_not_applicable",
-            "if_match_body_mismatch",
-            "if_match_stale",
-            "deadline_invalid",
-            "deadline_exceeded",
-            "header_body_limit",
-            "header_body_not_canonical",
-            "header_processing_failed"
+          "allOf": [
+            {
+              "$ref": "#/definitions/ErrorReason"
+            }
           ],
-          "description": "机器可读细因。not_installed / outside_closure 为围栏与装配(RFC §1.4);其余 15 项为 /api 请求侧三头接线(RFC §1.2;方案 §0 D27 零新码,request-headers.ts;revision 7 登记):Idempotency-Key 形 / 适用 / 同键异义 / 体内 requestId 不等 / 原回执未保留 / 回执窗全在飞,If-Match 形 / 适用 / 体内 expectedRevision 不等 / 域版本陈旧(412 refresh),deadline 形 / 已过期(408),三头体处理超帽(413)/ 重编失败 / 处理异常。"
+          "description": "机器可读细因,开放词(RFC-CONC-1 §2.5 / §4.3,2026-11-07 会签;此前为 17 值封闭枚举):登记值见 KnownErrorReason。统一层保留 17 值:not_installed / outside_closure 为围栏与装配(RFC §1.4);其余 15 项为 /api 请求侧三头接线(RFC §1.2;方案 §0 D27 零新码,request-headers.ts;revision 7 登记):Idempotency-Key 形 / 适用 / 同键异义 / 体内 requestId 不等 / 原回执未保留 / 回执窗全在飞,If-Match 形 / 适用 / 体内 expectedRevision 不等 / 域版本陈旧(412 refresh),deadline 形 / 已过期(408),三头体处理超帽(413)/ 重编失败 / 处理异常。域细因(如 /v2 overloaded 的 pool_saturated)由门面自域 detail 复制,是否复制受部署开关 overloadWire 控制:compat 只留保留 17 值,full 复制域细因(RFC-CONC-1 §3.4)。"
+        },
+        "scope": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ErrorScope"
+            }
+          ],
+          "description": "细因所在子系统(RFC-CONC-1 §2.5;登记值见 KnownErrorScope);门面自域 detail 原样复制,不受 overloadWire 开关控制。"
         },
         "header": {
           "type": "string",
@@ -2955,7 +3050,7 @@
         "retry-after": {
           "type": "string",
           "pattern": "^[1-9][0-9]*$",
-          "description": "秒;503 capacity_exceeded / upstream_unavailable 携带(same-request 须等待)。"
+          "description": "秒;503 capacity_exceeded / upstream_unavailable 与 429 capacity_exceeded 携带(same-request 须等待);capacity_exceeded 取值在 [1, 30](RFC-CONC-1 §2.6),响应体 retryAfterMs 在场时 ceil(ms / 1000) 须等于头值。"
         }
       },
       "required": [

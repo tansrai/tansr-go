@@ -9,7 +9,7 @@
  * 本文件恒纯声明(zod + 类型 + 常量),不含任何运行时服务逻辑。
  */
 import { z } from 'zod';
-import { IRToolContentSchema, SessionLabelsSchema } from '@tansr/protocol';
+import { IRToolContentSchema, IRMessageSchema, SessionLabelsSchema } from '@tansr/protocol';
 import type { TerminalReason, ToolResultArtifactV1 } from '@tansr/protocol';
 import type { ApplicationPromptInfo, AppBundlePlatformModels, SessionContextState } from '@tansr/sdk';
 
@@ -115,7 +115,9 @@ export const V2_ERROR_CODE = {
   forbidden: 'forbidden',
   sessionNotFound: 'session_not_found',
   sessionEnded: 'session_ended',
+  /** RFC-CONC-1 §2.3 增笔:终端用户层共享预算额度耗尽亦落本码,detail{archive, budget_exhausted}。 */
   sessionLimitExceeded: 'session_limit_exceeded',
+  /** RFC-CONC-1 §2.3 增笔:恢复时预算结果未知或账本无 claim 亦落本码,detail{archive, budget_unconfirmed}。 */
   resumeUnavailable: 'resume_unavailable',
   createFailed: 'create_failed',
   validationFailed: 'validation_failed',
@@ -154,12 +156,16 @@ export const V2_ERROR_CODE = {
    * PL-22 注记 2026-09-06(doc/125 结论 12,不占 contract 号):平台套餐并发 / 月度终端用户帽
    * (铸令牌 429 plan_concurrency_exceeded / plan_end_users_exceeded)端上亦映射本码,信封加法
    * `detail: { scope: 'plan' }` 供客户端区分「本机限流」与「开发者套餐配额」;Retry-After 取 api 值。
+   * RFC-CONC-1 增笔 2026-11-07(A1):每终端用户 SSE 帽与执行授权上限亦落本码,detail.scope 为 sse / execution。
    */
   rateLimited: 'rate_limited',
   /**
    * doc/98 §七 增笔 2026-09-03(G4 代拍):本机过载(503,恒携 Retry-After)——总会话帽/
    * SSE 连接帽/在飞体总预算超限、事件循环延迟 p99 超阈、铸令牌闸队满/排队超时
    * (SC-13/SC-23)。overloaded 是「本机忙,稍后再来」。
+   * RFC-CONC-1 增笔 2026-11-07(用户拍板会签):全部 /v2 端点的本机容量不足(连接池与 SQL 队列、
+   * 工作集与存储、可见性无法判定、部署级预算耗尽)恒携 Retry-After 与白名单 detail{scope, reason}
+   * (V2_ERROR_DETAIL_VOCABULARY;ownership 例外不带 reason);提交结果未知恒不落本码。
    */
   overloaded: 'overloaded',
   /**
@@ -206,8 +212,118 @@ export const V2_ERROR_CODE = {
    * 静默 404)。平台内置形(createAgentSessionFactory({ platform }))恒有面。
    */
   platformUnavailable: 'platform_unavailable',
+  /** PST-SERVE-01：原 messages 的耐久受理事实，与旧 INJ 投递状态分离。 */
+  inputConflict: 'input_conflict',
+  inputUnknown: 'input_unknown',
+  inputCapacity: 'input_capacity',
+  inputUnavailable: 'input_unavailable',
+  /** INIT-01：只读呈现恢复拒绝，不借旧全量history隐式兜底。 */
+  recoveryProjectionPending: 'recovery_projection_pending',
+  recoveryProjectionStale: 'recovery_projection_stale',
+  recoveryProjectionLimit: 'recovery_projection_limit',
+  recoveryProjectionUnsupported: 'recovery_projection_unsupported',
+  /**
+   * RFC-CONC-1 增笔草案(CONC-01 K17,用户裁决 2026-11-09;待主会话审与用户会签):② messages 三个入口——
+   * 会话的归档原提交同键重放用尽或结果未知,须显式续办或冷恢复对账(409,不携 Retry-After,重试无益)。
+   * 重放进行中改回 503 overloaded(原拒绝的登记 detail);两者都不再 202 缓冲。
+   */
+  reconciliationRequired: 'reconciliation_required',
 } as const;
 export type V2ErrorCode = (typeof V2_ERROR_CODE)[keyof typeof V2_ERROR_CODE];
+
+// ———————————————————————— error.detail 词表(doc/98 §七-2;RFC-CONC-1 §2.5,用户拍板会签 2026-11-07) ————————————————————————
+
+/**
+ * `error.detail.scope` 登记值。开放词:接收方只校验形状(V2_ERROR_DETAIL_SCOPE_PATTERN),登记表外的值合法、
+ * 不得据此拒收;服务端只发登记值,新值先登记后发出(RFC-CONC-1 §2.5.5 第 2 条)。
+ */
+export const V2_ERROR_DETAIL_SCOPE = {
+  plan: 'plan',
+  archive: 'archive',
+  storage: 'storage',
+  contextMaterials: 'context.materials',
+  sql: 'sql',
+  visibility: 'visibility',
+  session: 'session',
+  resource: 'resource',
+  request: 'request',
+  sse: 'sse',
+  platform: 'platform',
+  auth: 'auth',
+  execution: 'execution',
+  ownership: 'ownership',
+  routing: 'routing',
+} as const;
+export type V2ErrorDetailScope = (typeof V2_ERROR_DETAIL_SCOPE)[keyof typeof V2_ERROR_DETAIL_SCOPE];
+
+/**
+ * `error.detail.reason` 登记值(34 个:补登 6 个 + 纳入 28 个)。与统一层保留的 17 个 reason 不重名
+ * (RFC-CONC-1 §2.5.5 第 3 条);只用于文案、观测与可选的差异化退避,重试决策不依据它。
+ */
+export const V2_ERROR_DETAIL_REASON = {
+  capacityExceeded: 'capacity_exceeded',
+  budgetBusy: 'budget_busy',
+  budgetUnavailable: 'budget_unavailable',
+  budgetUnconfirmed: 'budget_unconfirmed',
+  budgetExhausted: 'budget_exhausted',
+  storageCapacityExceeded: 'storage_capacity_exceeded',
+  worksetWaitTimeout: 'workset_wait_timeout',
+  publicationQueueFull: 'publication_queue_full',
+  materialRequired: 'material_required',
+  poolSaturated: 'pool_saturated',
+  poolWaitTimeout: 'pool_wait_timeout',
+  sessionQueueFull: 'session_queue_full',
+  lockTimeout: 'lock_timeout',
+  deadlock: 'deadlock',
+  sqlUnavailable: 'sql_unavailable',
+  visibilityUnknown: 'unknown',
+  residentCap: 'resident_cap',
+  workQueueFull: 'work_queue_full',
+  workQueueTimeout: 'work_queue_timeout',
+  tenantShare: 'tenant_share',
+  eventLoopDelay: 'event_loop_delay',
+  memoryCritical: 'memory_critical',
+  bodyBudget: 'body_budget',
+  maxSseConnections: 'max_sse_connections',
+  maxSseConnectionsPerEndUser: 'max_sse_connections_per_end_user',
+  sessionSubscribers: 'session_subscribers',
+  mintSaturated: 'mint_saturated',
+  controlQueueFull: 'control_queue_full',
+  authQueueFull: 'queue_full',
+  authorizationSaturated: 'authorization_saturated',
+  endUserAuthorizations: 'end_user_authorizations',
+  notAllowedOnResume: 'not_allowed_on_resume',
+  cwdMissing: 'missing',
+  notAbsolute: 'not_absolute',
+} as const;
+export type V2ErrorDetailReason = (typeof V2_ERROR_DETAIL_REASON)[keyof typeof V2_ERROR_DETAIL_REASON];
+
+/** scope → 可发的 reason;空表 = 该 scope 不带 reason(`ownership` 另可带调用方自己的 `sessionId`,形制归恢复路由 RFC)。 */
+export const V2_ERROR_DETAIL_VOCABULARY: Readonly<Record<V2ErrorDetailScope, readonly V2ErrorDetailReason[]>> = {
+  plan: [],
+  archive: ['capacity_exceeded', 'budget_busy', 'budget_unavailable', 'budget_unconfirmed', 'budget_exhausted'],
+  storage: ['storage_capacity_exceeded', 'workset_wait_timeout', 'publication_queue_full'],
+  'context.materials': ['material_required'],
+  sql: ['pool_saturated', 'pool_wait_timeout', 'session_queue_full', 'lock_timeout', 'deadlock', 'sql_unavailable'],
+  visibility: ['unknown'],
+  session: ['resident_cap', 'work_queue_full', 'work_queue_timeout', 'tenant_share'],
+  resource: ['event_loop_delay', 'memory_critical'],
+  request: ['body_budget'],
+  sse: ['max_sse_connections', 'max_sse_connections_per_end_user', 'session_subscribers'],
+  platform: ['mint_saturated', 'control_queue_full'],
+  auth: ['queue_full'],
+  execution: ['authorization_saturated', 'end_user_authorizations'],
+  ownership: [],
+  routing: [],
+};
+
+/** `409 cwd_unavailable` 的 detail 只带 reason、不带 scope(doc/98 §七 FX-C-08)。 */
+export const V2_CWD_UNAVAILABLE_REASONS: readonly V2ErrorDetailReason[] = ['not_allowed_on_resume', 'missing', 'not_absolute'];
+
+/** 形状:scope 为点分小写段,reason 与统一层 DomainCode 同形;两者均 ≤ V2_ERROR_DETAIL_TEXT_MAX 字符。 */
+export const V2_ERROR_DETAIL_SCOPE_PATTERN = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/;
+export const V2_ERROR_DETAIL_REASON_PATTERN = /^[a-z][a-z0-9_]*$/;
+export const V2_ERROR_DETAIL_TEXT_MAX = 64;
 
 // ———————————————————————— 控制帧(doc/98 §三,三族六名) ————————————————————————
 
@@ -536,6 +652,8 @@ export const MessagesBodySchema = z
   .object({
     prompt: z.string().optional(),
     blocks: z.array(MessageBlockSchema).min(1).max(V2_LIMITS.blocksMaxItems).optional(),
+    /** PST-SERVE-01：显式原输入键；未提供时保留旧内存受理语义，不承诺耐久幂等。 */
+    requestId: z.string().min(1).max(128).regex(/^[A-Za-z0-9][A-Za-z0-9._~-]*$/).optional(),
   })
   .superRefine((body, ctx) => {
     const hasPrompt = body.prompt !== undefined;
@@ -552,6 +670,54 @@ export const MessagesBodySchema = z
     }
   });
 export type MessagesBody = z.infer<typeof MessagesBodySchema>;
+
+/** PST-SERVE-01 会签加法：只读可信持久来源，不是客户端配置或授权凭证。 */
+const PersistenceSourceIdSchema = z.string().min(1).max(1024).refine(value =>
+  value.trim().length > 0 && Buffer.byteLength(value) <= 1024 &&
+  !/[\u0000-\u001f\u007f]/.test(value) && Buffer.from(value).toString('utf8') === value);
+export const SessionPersistenceViewSchema = z.object({
+  contract: z.literal('serve-persistence-v1'),
+  sessionId: z.string().min(1).max(512),
+  mode: z.enum(['terminal', 'cloud']),
+  sourceId: PersistenceSourceIdSchema,
+  sourceGeneration: PersistenceSourceIdSchema,
+  coverage: z.array(z.enum(['history', 'memory', 'checkpoints', 'executions', 'input-receipts', 'artifacts', 'events', 'control'])).max(8),
+  handoff: z.object({
+    archive: z.enum(['terminal-durable-ack', 'cloud-immutable-publish']),
+    trustedControl: z.boolean(), executionJournal: z.boolean(), inputReceipts: z.boolean(),
+  }).strict(),
+  localDisk: z.literal(false),
+}).strict().superRefine((value, ctx) => {
+  if (new Set(value.coverage).size !== value.coverage.length)
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['coverage'], message: 'duplicate persistence coverage' });
+  if (value.handoff.archive !== (value.mode === 'terminal' ? 'terminal-durable-ack' : 'cloud-immutable-publish'))
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['handoff', 'archive'], message: 'persistence mode and handoff disagree' });
+  if (value.mode !== 'cloud' && value.handoff.executionJournal)
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['handoff', 'executionJournal'], message: 'cloud journal requires cloud mode' });
+});
+export type V2SessionPersistenceView = z.infer<typeof SessionPersistenceViewSchema>;
+
+/** 原请求受理的小事实；不携正文、不以此证明执行/费用完成。 */
+export const InputAcceptanceReceiptSchema = z.object({
+  sessionId: z.string().min(1).max(512),
+  requestId: z.string().min(1).max(128).regex(/^[A-Za-z0-9][A-Za-z0-9._~-]*$/),
+  digest: z.string().regex(/^[a-f0-9]{64}$/),
+  generation: PersistenceSourceIdSchema,
+  state: z.enum(['accepted', 'unknown']),
+  acceptedAt: z.string().datetime(),
+}).strict();
+export type V2InputAcceptanceReceipt = z.infer<typeof InputAcceptanceReceiptSchema>;
+export const InputAcceptanceQuerySchema = z.object({
+  contract: z.literal('serve-persistence-v1'), sessionId: z.string().min(1).max(512),
+  receipt: InputAcceptanceReceiptSchema.nullable(),
+}).strict();
+export type V2InputAcceptanceQuery = z.infer<typeof InputAcceptanceQuerySchema>;
+export const InputAcceptanceListSchema = z.object({
+  contract: z.literal('serve-persistence-v1'), sessionId: z.string().min(1).max(512),
+  receipts: z.array(InputAcceptanceReceiptSchema).max(100),
+  nextCursor: z.string().min(1).max(128).regex(/^[A-Za-z0-9][A-Za-z0-9._~-]*$/).nullable(),
+}).strict();
+export type V2InputAcceptanceList = z.infer<typeof InputAcceptanceListSchema>;
 
 /** INJ-1 host extension: strict target and intent; old messages schema remains unchanged. */
 export const InputTargetSchema = z.object({
@@ -724,6 +890,23 @@ export const RestoreBodySchema = z.object({
 });
 export type RestoreBody = z.infer<typeof RestoreBodySchema>;
 
+/** 显式祖先导航；旧 restore 的请求与结果保持原义。 */
+export const BranchSummaryBodySchema = z.object({
+  instructions: z.string().max(COMPACT_INSTRUCTIONS_MAX_CHARS).optional(),
+}).strict();
+export type BranchSummaryBody = z.infer<typeof BranchSummaryBodySchema>;
+
+export const BranchSummaryResultSchema = z.object({
+  status: z.literal('installed'),
+  checkpointId: z.string(),
+  preRestoreCheckpointId: z.string(),
+  fromMessages: z.number().int().nonnegative(),
+  targetMessages: z.number().int().nonnegative(),
+  toMessages: z.number().int().nonnegative(),
+  summaryMessageCount: z.literal(1),
+});
+export type BranchSummaryResult = z.infer<typeof BranchSummaryResultSchema>;
+
 /**
  * 快照 meta 的 wire 投影(⑩ POST 201 体 / ⑩ GET 列表项;doc/116 §3.2 去 schemaVersion 与
  * messages)。trigger 词表锚定 kernel ContextCheckpointTrigger(manual / pre_compaction /
@@ -885,3 +1068,76 @@ export type AudioSpeechBody = z.infer<typeof AudioSpeechBodySchema>;
 /** 音频子路径段词表(`/v2/sessions/:id/audio/<segment>`;⑳ transcriptions / ㉑ speech) */
 export const AUDIO_ROUTE_SEGMENTS = ['transcriptions', 'speech'] as const;
 export type AudioRouteSegment = (typeof AUDIO_ROUTE_SEGMENTS)[number];
+
+/** INIT-01：既有 history 路由的显式有界恢复投影；不改变旧历史与分页语义。 */
+
+export const HISTORY_RECOVERY_LIMITS = Object.freeze({ maxMessages: 256, defaultMessages: 128,
+  maxBytes: 2_097_152, defaultBytes: 262_144, minBytes: 1_024 });
+const sequence = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+export const HistoryRecoveryRequestSchema = z.object({
+  projection: z.literal('recovery'), afterSeq: z.number().int().min(-1).max(Number.MAX_SAFE_INTEGER),
+  expectedFirstSeq: sequence.optional(), minTerminalSeq: sequence.optional(),
+  maxMessages: z.number().int().min(1).max(HISTORY_RECOVERY_LIMITS.maxMessages).default(HISTORY_RECOVERY_LIMITS.defaultMessages),
+  maxBytes: z.number().int().min(HISTORY_RECOVERY_LIMITS.minBytes).max(HISTORY_RECOVERY_LIMITS.maxBytes).default(HISTORY_RECOVERY_LIMITS.defaultBytes),
+}).strict().refine(value => value.minTerminalSeq === undefined || value.expectedFirstSeq !== undefined,
+  { message: 'minTerminalSeq requires expectedFirstSeq' });
+export type HistoryRecoveryRequest = z.infer<typeof HistoryRecoveryRequestSchema>;
+export const HistoryRecoveryProjectionSchema = z.object({
+  kind: z.literal('tansr-session-recovery-projection-v1'), sessionId: z.string().min(1),
+  requestedAfterSeq: z.number().int().min(-1).max(Number.MAX_SAFE_INTEGER),
+  requestedFirstSeq: sequence.nullable(), requestedMinTerminalSeq: sequence.nullable(),
+  firstSeq: sequence, lastSeq: sequence, historyGeneration: sequence, historyLastSeq: sequence,
+  messages: z.array(IRMessageSchema).max(HISTORY_RECOVERY_LIMITS.maxMessages),
+  total: sequence, offset: sequence, nextOffset: sequence,
+  windowComplete: z.literal(true), historyComplete: z.boolean(),
+  terminal: z.object({ seq: sequence, type: z.enum(['turn.completed', 'turn.aborted']) }).strict().nullable(),
+  status: z.enum(['idle', 'ended']),
+}).strict().superRefine((value, context) => {
+  const bad = (message: string) => context.addIssue({ code: 'custom', message });
+  if (value.firstSeq > value.historyLastSeq || value.historyLastSeq > value.lastSeq) bad('Invalid epoch/history watermark');
+  if (value.requestedFirstSeq !== null && value.requestedFirstSeq !== value.firstSeq) bad('Epoch changed');
+  if (value.requestedMinTerminalSeq !== null && (value.requestedFirstSeq === null || value.requestedMinTerminalSeq < value.firstSeq || value.requestedMinTerminalSeq > value.historyLastSeq)) bad('Terminal request not covered');
+  if (value.terminal && (value.terminal.seq < value.firstSeq || value.terminal.seq > value.historyLastSeq)) bad('Terminal event not covered');
+  if (value.offset > value.nextOffset || value.nextOffset !== value.total || value.messages.length > value.nextOffset - value.offset || value.historyComplete !== (value.offset === 0)) bad('Invalid presentation window');
+});
+export type HistoryRecoveryProjection = z.infer<typeof HistoryRecoveryProjectionSchema>;
+
+/** 受控截止待重放摘要与显式重放/丢弃合同。 */
+export const PendingReplaySummarySchema = z.object({
+  status: z.literal('replay_required'),
+  turn: z.number().int().positive(),
+  controlState: z.enum(['usage_limit_reached', 'turn_not_authorized']),
+  dimension: z.enum(['input', 'output', 'authorization']),
+  cutoffPhase: z.enum(['preflight', 'mid_stream']),
+  hasExecutedTools: z.boolean(),
+  executedTools: z.array(z.object({
+    callId: z.string(),
+    name: z.string(),
+    readOnly: z.boolean().optional(),
+  })),
+  consumed: z.object({ inTokens: z.number().int().nonnegative(), outTokens: z.number().int().nonnegative() }).optional(),
+  limits: z.object({ input: z.number().int().positive().nullable(), output: z.number().int().positive().nullable() }).optional(),
+  remaining: z.object({ inTokens: z.number().int().nonnegative().nullable(), outTokens: z.number().int().nonnegative().nullable() }).optional(),
+  reason: z.string().optional(),
+  unblockAction: z.string().optional(),
+  recordedAt: z.string(),
+});
+export type PendingReplaySummary = z.infer<typeof PendingReplaySummarySchema>;
+
+export const ReplayPendingTurnBodySchema = z.object({
+  acknowledgeSideEffects: z.boolean().optional(),
+}).strict();
+export type ReplayPendingTurnBody = z.infer<typeof ReplayPendingTurnBodySchema>;
+
+export const ReplayPendingTurnResponseSchema = z.object({
+  sessionId: z.string(),
+  accepted: z.literal(true),
+  turn: z.number().int().positive(),
+});
+export type ReplayPendingTurnResponse = z.infer<typeof ReplayPendingTurnResponseSchema>;
+
+export const PendingReplayDiscardResponseSchema = z.object({
+  sessionId: z.string(),
+  discarded: z.boolean(),
+});
+export type PendingReplayDiscardResponse = z.infer<typeof PendingReplayDiscardResponseSchema>;

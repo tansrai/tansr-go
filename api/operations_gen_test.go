@@ -43,11 +43,11 @@ func TestOperationsGenerated(t *testing.T) {
 	if hex.EncodeToString(sum[:]) != ManifestSourceSHA256 {
 		t.Fatalf("ManifestSourceSHA256 %s differs from manifest file %s", ManifestSourceSHA256, hex.EncodeToString(sum[:]))
 	}
-	if len(operations) != 91 {
-		t.Fatalf("expected 91 operations, got %d", len(operations))
+	if len(operations) != 93 {
+		t.Fatalf("expected 93 operations, got %d", len(operations))
 	}
-	if len(ClosureOperationNames()) != 87 {
-		t.Fatalf("expected 87 closure operations, got %d", len(ClosureOperationNames()))
+	if len(ClosureOperationNames()) != 89 {
+		t.Fatalf("expected 89 closure operations, got %d", len(ClosureOperationNames()))
 	}
 	// revision 7 three-header facts are carried verbatim (U7-HDR §3 inventory): 15 versioned operations
 	// (archive 6 / cache 6 / terminal 3 carry an ETag), 9 write operations accept If-Match (archive 3 /

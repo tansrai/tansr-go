@@ -185,11 +185,11 @@ func validateLock(lock Lock) error {
 	if !isHex(lock.SourceCommit, 40) {
 		return errors.New("sourceCommit must be a lowercase 40-digit Git SHA")
 	}
-	if lock.ManifestRevision != 17 {
-		return fmt.Errorf("manifestRevision: got %d, frozen baseline requires 17", lock.ManifestRevision)
+	if lock.ManifestRevision != 28 {
+		return fmt.Errorf("manifestRevision: got %d, frozen baseline requires 28", lock.ManifestRevision)
 	}
-	if lock.SourceBranch != "main" || !isHex(lock.SchemaHash, 64) || lock.OperationCount != 91 || lock.FamilyCount != 12 || strings.TrimSpace(lock.Policy) == "" {
-		return errors.New("lock metadata requires sourceBranch main, a schemaHash, 91 operations, 12 families and a nonempty policy")
+	if lock.SourceBranch != "main" || !isHex(lock.SchemaHash, 64) || lock.OperationCount != 93 || lock.FamilyCount != 12 || strings.TrimSpace(lock.Policy) == "" {
+		return errors.New("lock metadata requires sourceBranch main, a schemaHash, 93 operations, 12 families and a nonempty policy")
 	}
 	if len(lock.Files) == 0 {
 		return errors.New("lock files must not be empty")
@@ -239,7 +239,7 @@ func validateManifest(m manifest, lock Lock, bySource map[string]File) error {
 		return fmt.Errorf("manifest identity differs from frozen unified-v1 revision %d", lock.ManifestRevision)
 	}
 	if len(m.Families) != lock.FamilyCount || len(m.Operations) != lock.OperationCount {
-		return fmt.Errorf("manifest inventory: got %d families / %d operations, require 12 / 91", len(m.Families), len(m.Operations))
+		return fmt.Errorf("manifest inventory: got %d families / %d operations, require 12 / 93", len(m.Families), len(m.Operations))
 	}
 	seen := make(map[string]bool, len(m.Families))
 	var hashes []string

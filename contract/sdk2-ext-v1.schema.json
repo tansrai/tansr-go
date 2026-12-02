@@ -1852,7 +1852,10 @@
           "then": {
             "properties": {
               "status": {
-                "const": 429
+                "enum": [
+                  429,
+                  503
+                ]
               },
               "retryAction": {
                 "type": "string",

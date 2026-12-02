@@ -192,9 +192,9 @@ func errPath(key string) error    { return pathError(key) }
 // 166 vectors, 42 valid / 124 invalid, of which EventEnvelope has 7 valid / 18 invalid (D18 seven-key
 // wire form). Re-vendoring a new golden must update these numbers together with contract/PROVENANCE.json.
 const (
-	goldenTotal           = 166
-	goldenValid           = 42
-	goldenInvalid         = 124
+	goldenTotal           = 177
+	goldenValid           = 48
+	goldenInvalid         = 129
 	goldenEnvelopeValid   = 7
 	goldenEnvelopeInvalid = 18
 )
@@ -309,7 +309,7 @@ func assertTyped(t *testing.T, definition string, value any) {
 	case DefCapabilityClosure:
 		var c CapabilityClosure
 		strict(&c)
-		if len(c.Operations) != 87 || len(c.Domains) != 8 {
+		if len(c.Operations) != 89 || len(c.Domains) != 8 {
 			t.Fatalf("closure decoded %d operations / %d domains", len(c.Operations), len(c.Domains))
 		}
 	case DefFacadeError, DefUnifiedError:
